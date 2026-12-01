@@ -52,10 +52,90 @@ class _MenuItemRecipeSectionState extends State<MenuItemRecipeSection> {
     }
   }
 
-  void _collapse() {
-    widget.onLinkedRawMaterialChanged('');
-    widget.onLinkedRecipeChanged('');
-    setState(() => _expanded = false);
+  /// This item's own recipe lines (empty for a new item).
+  List<RecipeData> get _ownLines => widget.itemId.trim().isEmpty
+      ? const []
+      : _inventory.allRecipesForItem(widget.itemId);
+
+  /// A full recipe (several ingredients or size-specific lines) is managed in
+  /// Inventory → Recipes only; this section must not change it.
+  bool _hasFullRecipe(List<RecipeData> own) =>
+      own.length > 1 || (own.length == 1 && own.first.variantId != null);
+
+  Future<void> _collapse() async {
+    if (_hasLink) {
+      final ok = await Get.dialog<bool>(
+        AlertDialog(
+          title: const Text('Unlink inventory?'),
+          content: const Text(
+            'Sales of this item will stop deducting stock. '
+            'This takes effect when you save the item.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Get.back(result: false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Get.back(result: true),
+              child: const Text('Unlink'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true) return;
+      widget.onLinkedRawMaterialChanged('');
+      widget.onLinkedRecipeChanged('');
+    }
+    if (mounted) setState(() => _expanded = false);
+  }
+
+  Widget _fullRecipeNotice(List<RecipeData> own, ThemeData theme) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.grey[300]!),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.restaurant_menu, size: 18, color: AppColor.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'This item has its own recipe (${own.length} '
+                  '${own.length == 1 ? 'line' : 'lines'})',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Stock is deducted using this recipe on every sale. '
+            'To change it, go to Inventory → Recipes.',
+            style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+          ),
+          const SizedBox(height: 10),
+          for (final r in own)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                '• ${r.rawMaterialName}: ${r.quantity} ${r.displayUnit}'
+                '${r.variantName == null ? '' : '  (${r.variantName})'}',
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   String _stockLabel(RawMaterialData m) {
@@ -98,36 +178,51 @@ class _MenuItemRecipeSectionState extends State<MenuItemRecipeSection> {
     final theme = Theme.of(context);
 
     if (!_expanded) {
-      return SizedBox(
-        width: double.infinity,
-        child: OutlinedButton.icon(
-          onPressed: () => setState(() => _expanded = true),
-          icon: Icon(Icons.link, color: AppColor.primary, size: 20),
-          label: Text(
-            'Link Inventory',
-            style: TextStyle(
-              color: AppColor.primary,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: AppColor.primary,
-            side: BorderSide(color: AppColor.primary.withOpacity(0.55)),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
-        ),
-      );
+      return Obx(() {
+        final _ = _inventory.recipes.length;
+        final own = _ownLines;
+        if (_hasFullRecipe(own)) return _fullRecipeNotice(own, theme);
+        return _linkButton();
+      });
     }
 
     return Obx(() {
       final _ = _inventory.recipes.length + _inventory.rawMaterials.length;
+      final own = _ownLines;
+      if (_hasFullRecipe(own)) return _fullRecipeNotice(own, theme);
+      return _linkEditor(loc, theme);
+    });
+  }
+
+  Widget _linkButton() {
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton.icon(
+        onPressed: () => setState(() => _expanded = true),
+        icon: Icon(Icons.link, color: AppColor.primary, size: 20),
+        label: Text(
+          'Link Inventory',
+          style: TextStyle(
+            color: AppColor.primary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColor.primary,
+          side: BorderSide(color: AppColor.primary.withOpacity(0.55)),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _linkEditor(AppLocalizations loc, ThemeData theme) {
+    {
       final materials = _inventory.rawMaterials.toList()
-        ..sort(
-          (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-        );
+        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       final recipeOptions = _recipeOptions();
 
       final materialId = widget.linkedRawMaterialId.trim();
@@ -138,9 +233,7 @@ class _MenuItemRecipeSectionState extends State<MenuItemRecipeSection> {
       final recipeId = widget.linkedRecipeItemId.trim();
       final selectedRecipe = recipeId.isEmpty
           ? '__none__'
-          : (recipeOptions.any((o) => o.itemId == recipeId)
-                ? recipeId
-                : null);
+          : (recipeOptions.any((o) => o.itemId == recipeId) ? recipeId : null);
       final linkedLines = recipeId.isEmpty
           ? const <RecipeData>[]
           : _inventory.recipesForItem(recipeId);
@@ -174,9 +267,9 @@ class _MenuItemRecipeSectionState extends State<MenuItemRecipeSection> {
                     foregroundColor: Colors.grey[700],
                     visualDensity: VisualDensity.compact,
                   ),
-                  child: const Text(
-                    'Remove',
-                    style: TextStyle(fontWeight: FontWeight.w600),
+                  child: Text(
+                    _hasLink ? 'Unlink' : 'Hide',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),
               ],
@@ -188,7 +281,7 @@ class _MenuItemRecipeSectionState extends State<MenuItemRecipeSection> {
             ),
             const SizedBox(height: 4),
             Text(
-              'For finished goods (e.g. water bottle). Deducts 1 from stock on sale.',
+              'Simple link for ready items (e.g. water bottle): each sale deducts 1 from this stock.',
               style: TextStyle(fontSize: 12, color: Colors.grey[600]),
             ),
             const SizedBox(height: 12),
@@ -217,10 +310,7 @@ class _MenuItemRecipeSectionState extends State<MenuItemRecipeSection> {
                   isDense: true,
                 ),
                 items: [
-                  const DropdownItem<String>(
-                    value: '',
-                    child: Text('None'),
-                  ),
+                  const DropdownItem<String>(value: '', child: Text('None')),
                   ...materials.map(
                     (m) => DropdownItem<String>(
                       value: m.id,
@@ -254,7 +344,7 @@ class _MenuItemRecipeSectionState extends State<MenuItemRecipeSection> {
             ),
             const SizedBox(height: 4),
             Text(
-              'For dishes (e.g. pizza). Reuse an existing recipe on sale.',
+              "Or use another item's recipe (e.g. Half plate uses the Full plate recipe). To build a recipe with several ingredients, use Inventory → Recipes.",
               style: TextStyle(fontSize: 12, color: Colors.grey[600]),
             ),
             const SizedBox(height: 12),
@@ -353,6 +443,6 @@ class _MenuItemRecipeSectionState extends State<MenuItemRecipeSection> {
           ],
         ),
       );
-    });
+    }
   }
 }

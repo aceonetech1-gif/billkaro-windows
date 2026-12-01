@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:billkaro/app/Widgets/app_dropdowns.dart';
 import 'package:billkaro/app/Widgets/gstin_verify_row.dart';
 import 'package:billkaro/app/Widgets/windows_desktop_title_bar.dart';
+import 'package:billkaro/app/modules/Inventory/controls/inventory_controls_models.dart';
 import 'package:billkaro/app/modules/Inventory/inventory_controller.dart';
 import 'package:billkaro/app/modules/Inventory/dialogs/searchable_category_dropdown.dart';
 import 'package:billkaro/app/services/Modals/inventory/inventory_models.dart';

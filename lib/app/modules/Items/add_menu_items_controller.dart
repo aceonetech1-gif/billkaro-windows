@@ -1060,7 +1060,9 @@ class AddMenuItemController extends BaseController {
         selectCategory(createdName);
       }
     } finally {
-      nameController.dispose();
+      // Dispose after the dialog exit animation finishes; disposing immediately
+      // triggers the `_dependents.isEmpty` assertion.
+      Future.delayed(const Duration(milliseconds: 400), nameController.dispose);
     }
   }
 
@@ -1076,7 +1078,9 @@ class AddMenuItemController extends BaseController {
     try {
       final created = await createCategoryQuick(nameController.text);
       if (created != null) {
-        Get.back(result: created);
+        // Pop the dialog route directly: Get.back() would close the success
+        // snackbar instead of the dialog when one is showing.
+        Get.key.currentState?.pop(created);
       }
     } finally {
       isSaving.value = false;
@@ -1797,14 +1801,17 @@ class AddMenuItemController extends BaseController {
 
   Future<void> _loadLinkedRawMaterial(String savedItemId) async {
     if (savedItemId.trim().isEmpty) return;
-    final inventory = Get.isRegistered<InventoryController>()
-        ? Get.find<InventoryController>()
-        : Get.put(InventoryController());
+    final inventory = _inventoryController();
     await inventory.loadRecipeData();
-    final recipes = inventory.recipesForItem(savedItemId);
+    // The user may have picked something while data loaded; keep their choice.
+    if (inventoryLinkDirty.value) return;
+    final lines = inventory.allRecipesForItem(savedItemId);
+    // Only a single default line is a simple stock link. A full recipe
+    // (several ingredients or size-specific lines) is shown read-only.
     linkedRawMaterialId.value =
-        recipes.isNotEmpty ? recipes.first.rawMaterialId : '';
-    inventoryLinkDirty.value = false;
+        lines.length == 1 && lines.first.variantId == null
+        ? lines.first.rawMaterialId
+        : '';
   }
 
   InventoryController _inventoryController() {
@@ -1829,74 +1836,46 @@ class AddMenuItemController extends BaseController {
     }
   }
 
+  /// Applies the "Link Inventory" choice after the item is saved.
+  ///
+  /// This screen only manages a simple one-line stock link (e.g. 1 water
+  /// bottle per sale). Items with a full recipe — several ingredients or
+  /// size-specific lines — are edited only in Inventory → Recipes and are
+  /// never modified or deleted from here.
   Future<void> _syncInventoryLink(String savedItemId) async {
     if (savedItemId.trim().isEmpty || !inventoryLinkDirty.value) return;
     final inventory = _inventoryController();
     await inventory.loadRecipeData();
+
+    final existing = inventory.allRecipesForItem(savedItemId);
+    if (existing.length > 1) return;
+    final current = existing.isEmpty ? null : existing.first;
+    if (current != null && current.variantId != null) return;
+
     final materialId = linkedRawMaterialId.value.trim();
+    if (materialId.isEmpty) {
+      // Unlinked, or switched to another item's recipe: drop only the single
+      // stock-link line this screen created.
+      if (current != null) await inventory.deleteRecipe(current.id);
+      return;
+    }
+    // Same material as before: keep its quantity/unit untouched.
+    if (current?.rawMaterialId == materialId) return;
+
     final material = inventory.rawMaterials.firstWhereOrNull(
       (m) => m.id == materialId,
     );
-    final materialUnit = (material?.unit.trim().isNotEmpty == true)
+    final unit = (material?.unit.trim().isNotEmpty == true)
         ? material!.unit
         : 'NOS';
-    final existing = inventory.recipesForItem(savedItemId);
-
-    // Multi-ingredient recipe: the picker only shows its first line, so only
-    // that line may change — never wipe the other ingredients. (Switching to
-    // a linked recipe item still clears it: sales then use the linked item.)
-    if (existing.length > 1 && linkedRecipeItemId.value.trim().isEmpty) {
-      final shown = existing.first;
-      final lines = <RecipeLineInput>[
-        for (final r in existing)
-          if (r.id != shown.id)
-            RecipeLineInput(
-              id: r.id,
-              rawMaterialId: r.rawMaterialId,
-              quantity: r.quantity,
-              unit: r.displayUnit,
-            ),
-      ];
-      if (materialId.isNotEmpty &&
-          !lines.any((l) => l.rawMaterialId == materialId)) {
-        lines.insert(
-          0,
-          shown.rawMaterialId == materialId
-              ? RecipeLineInput(
-                  id: shown.id,
-                  rawMaterialId: shown.rawMaterialId,
-                  quantity: shown.quantity,
-                  unit: shown.displayUnit,
-                )
-              : RecipeLineInput(
-                  rawMaterialId: materialId,
-                  quantity: 1,
-                  unit: materialUnit,
-                ),
-        );
-      }
-      if (lines.isEmpty) {
-        await inventory.deleteRecipesForItem(savedItemId);
-      } else {
-        await inventory.saveRecipesForItem(
-          itemId: savedItemId,
-          ingredients: lines,
-        );
-      }
-      return;
-    }
-
-    if (materialId.isEmpty) {
-      await inventory.deleteRecipesForItem(savedItemId);
-      return;
-    }
     await inventory.saveRecipesForItem(
       itemId: savedItemId,
       ingredients: [
         RecipeLineInput(
+          id: current?.id,
           rawMaterialId: materialId,
           quantity: 1,
-          unit: materialUnit,
+          unit: unit,
         ),
       ],
     );

@@ -65,6 +65,13 @@ void main(List<String> args) async {
       return true;
     }
 
+    // Dart SDK debug-only bug: socket network profiling asserts when a
+    // socket opened before profiling started is closed. Harmless.
+    if (error is AssertionError &&
+        error.toString().contains('network_profiling.dart')) {
+      return true;
+    }
+
     debugPrint('❌ [PLATFORM ERROR] $error');
     debugPrint('❌ [STACK TRACE] $stack');
     return true; // mark as handled to prevent exit

@@ -72,13 +72,14 @@ List<RawMaterialData> _availableMaterialsForRecipe(
   List<_RecipeIngredientDraft> lines,
   int excludeIndex, {
   required bool isEdit,
+  String? variantId,
 }) {
   final draftMaterialIds = lines
       .where((l) => l.rawMaterialId.isNotEmpty)
       .map((l) => l.rawMaterialId)
       .toSet();
   final usedInRecipe = c
-      .recipesForItem(itemId)
+      .recipesForItem(itemId, variantId: variantId)
       .map((r) => r.rawMaterialId)
       .toSet();
   final blockedFromDb = isEdit
@@ -101,6 +102,7 @@ List<_RecipeIngredientDraft> _initialRecipeDrafts(
   InventoryController c,
   String itemId, {
   List<RecipeLineInput>? seedDrafts,
+  String? variantId,
 }) {
   if (seedDrafts != null && seedDrafts.isNotEmpty) {
     return seedDrafts
@@ -115,13 +117,17 @@ List<_RecipeIngredientDraft> _initialRecipeDrafts(
         .toList();
   }
   final existing = itemId.isNotEmpty
-      ? c.recipesForItem(itemId)
+      ? c.recipesForItem(itemId, variantId: variantId)
       : <RecipeData>[];
-  if (existing.isNotEmpty) {
-    return existing
+  // A size without its own lines starts from the default recipe (as new
+  // lines) so only the quantities that differ need editing.
+  final seedFromDefault = existing.isEmpty && variantId != null;
+  final source = seedFromDefault ? c.recipesForItem(itemId) : existing;
+  if (source.isNotEmpty) {
+    return source
         .map(
           (r) => _RecipeIngredientDraft(
-            recipeId: r.id,
+            recipeId: seedFromDefault ? null : r.id,
             rawMaterialId: r.rawMaterialId,
             unit: r.displayUnit,
             quantity: r.quantity,
@@ -157,11 +163,21 @@ Future<void> _showRecipeMultiDialog(
   var isEdit = isDraftMode
       ? (initialDraftIngredients?.isNotEmpty ?? false)
       : initialItemId.isNotEmpty && c.recipesForItem(initialItemId).isNotEmpty;
+  String? selectedVariantId;
   final lines = _initialRecipeDrafts(
     c,
     initialItemId,
     seedDrafts: initialDraftIngredients,
   );
+
+  void reloadLinesFor(String itemId) {
+    for (final l in lines) {
+      l.dispose();
+    }
+    lines
+      ..clear()
+      ..addAll(_initialRecipeDrafts(c, itemId, variantId: selectedVariantId));
+  }
 
   Future<void> saveRecipe() async {
     final parsed = <RecipeLineInput>[];
@@ -207,7 +223,11 @@ Future<void> _showRecipeMultiDialog(
       return;
     }
 
-    final ok = await c.saveRecipesForItem(itemId: itemId, ingredients: parsed);
+    final ok = await c.saveRecipesForItem(
+      itemId: itemId,
+      ingredients: parsed,
+      variantId: selectedVariantId,
+    );
     if (ok) Get.back();
   }
 
@@ -218,7 +238,11 @@ Future<void> _showRecipeMultiDialog(
       builder: (context, setState) {
         final itemId = lockedItemId ?? selectedItemId;
         if (!isDraftMode) {
-          isEdit = itemId.isNotEmpty && c.recipesForItem(itemId).isNotEmpty;
+          isEdit =
+              itemId.isNotEmpty &&
+              c
+                  .recipesForItem(itemId, variantId: selectedVariantId)
+                  .isNotEmpty;
         }
 
         Widget buildIngredientRow(int index) {
@@ -229,6 +253,7 @@ Future<void> _showRecipeMultiDialog(
             lines,
             index,
             isEdit: isEdit,
+            variantId: selectedVariantId,
           );
 
           return Container(
@@ -417,7 +442,31 @@ Future<void> _showRecipeMultiDialog(
                       ),
                     )
                     .toList(),
-                onChanged: (v) => setState(() => selectedItemId = v ?? ''),
+                onChanged: (v) => setState(() {
+                  selectedItemId = v ?? '';
+                  selectedVariantId = null;
+                  reloadLinesFor(selectedItemId);
+                }),
+              ),
+            if (!isDraftMode && itemId.isNotEmpty)
+              _RecipeSizeSelector(
+                c: c,
+                itemId: itemId,
+                selectedVariantId: selectedVariantId,
+                onSelected: (v) => setState(() {
+                  selectedVariantId = v;
+                  reloadLinesFor(itemId);
+                }),
+                onResetToDefault: () async {
+                  final v = selectedVariantId;
+                  if (v == null) return;
+                  final ok = await c.saveRecipesForItem(
+                    itemId: itemId,
+                    ingredients: const [],
+                    variantId: v,
+                  );
+                  if (ok) setState(() => reloadLinesFor(itemId));
+                },
               ),
             const SizedBox(height: 16),
             Text(
@@ -449,5 +498,85 @@ Future<void> _showRecipeMultiDialog(
   await Future.delayed(const Duration(milliseconds: 350));
   for (final line in lines) {
     line.dispose();
+  }
+}
+
+/// Size chips (default + each variant) shown when the menu item has sizes.
+class _RecipeSizeSelector extends StatelessWidget {
+  const _RecipeSizeSelector({
+    required this.c,
+    required this.itemId,
+    required this.selectedVariantId,
+    required this.onSelected,
+    required this.onResetToDefault,
+  });
+
+  final InventoryController c;
+  final String itemId;
+  final String? selectedVariantId;
+  final ValueChanged<String?> onSelected;
+  final VoidCallback onResetToDefault;
+
+  @override
+  Widget build(BuildContext context) {
+    final variants = c.variantsForItem(itemId);
+    if (variants.isEmpty) return const SizedBox.shrink();
+    final withOwn = c.variantIdsWithRecipe(itemId);
+    final selected = selectedVariantId;
+    final hasOwn = selected != null && withOwn.contains(selected);
+    final hint = selected == null
+        ? 'Default recipe — used by every size without its own recipe.'
+        : hasOwn
+            ? 'This size has its own recipe.'
+            : 'This size uses the default recipe. Change quantities and save to give it its own.';
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Size',
+            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              ChoiceChip(
+                label: const Text('All sizes (default)'),
+                selected: selected == null,
+                onSelected: (_) => onSelected(null),
+              ),
+              for (final v in variants)
+                ChoiceChip(
+                  avatar: withOwn.contains(v.id)
+                      ? const Icon(Icons.check_circle, size: 16)
+                      : null,
+                  label: Text(v.name),
+                  selected: selected == v.id,
+                  onSelected: (_) => onSelected(v.id),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  hint,
+                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                ),
+              ),
+              if (hasOwn)
+                TextButton(
+                  onPressed: onResetToDefault,
+                  child: const Text('Use default'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 }

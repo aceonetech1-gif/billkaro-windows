@@ -283,6 +283,26 @@ class _MenuItemScreenState extends State<MenuItemScreen> {
     );
   }
 
+  Widget _emptyStateAddItemButton(AppLocalizations loc) {
+    return ElevatedButton.icon(
+      onPressed: () {
+        if (!StaffAccess.ensure(StaffAccess.canCreateProducts)) return;
+        Modular.to.pushNamed(
+          HomeMainRoutes.addItem,
+          arguments: controller.buildAddItemArgs(),
+        );
+      },
+      icon: const Icon(Icons.add),
+      label: Text(loc.add_item),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: AppColor.primary,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+  }
+
   Widget _buildDesktopToolbar(AppLocalizations loc) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -691,6 +711,10 @@ class _MenuItemScreenState extends State<MenuItemScreen> {
                         : loc.add_items_to_this_category,
                     style: TextStyle(fontSize: 14, color: Colors.grey[600]),
                   ),
+                  if (searchQuery.isEmpty && StaffAccess.canCreateProducts) ...[
+                    const SizedBox(height: 20),
+                    _emptyStateAddItemButton(loc),
+                  ],
                 ],
               ),
             );
@@ -1123,6 +1147,10 @@ class _MenuItemScreenState extends State<MenuItemScreen> {
                   color: Colors.grey[500],
                 ),
               ),
+              if (searchQuery.isEmpty && StaffAccess.canCreateProducts) ...[
+                SizedBox(height: isTablet ? 24 : 20),
+                _emptyStateAddItemButton(loc),
+              ],
             ],
           ),
         );

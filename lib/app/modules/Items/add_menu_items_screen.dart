@@ -825,16 +825,20 @@ class _AddMenuItemScreenState extends State<AddMenuItemScreen> {
                       ],
                       decoration: inputDecoration(
                         hintText: loc.tap_to_enter,
-                        suffixText: controller.isWithTax.value
-                            ? loc.with_tax
-                            : loc.without_tax,
-                        suffixIcon: IconButton(
-                          tooltip: controller.isWithTax.value
-                              ? loc.with_tax
-                              : loc.without_tax,
+                        suffixIcon: TextButton.icon(
+                          iconAlignment: IconAlignment.end,
                           icon: Icon(
                             Icons.keyboard_arrow_down,
                             color: AppColor.primary,
+                          ),
+                          label: Text(
+                            controller.isWithTax.value
+                                ? loc.with_tax
+                                : loc.without_tax,
+                            style: TextStyle(
+                              color: AppColor.primary,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
                           onPressed: () {
                             final withTax = !controller.isWithTax.value;

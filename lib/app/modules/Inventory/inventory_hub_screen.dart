@@ -1,3 +1,4 @@
+import 'package:billkaro/app/modules/Inventory/controls/inventory_controls_tab.dart';
 import 'package:billkaro/app/modules/Inventory/inventory_controller.dart';
 import 'package:billkaro/app/modules/Inventory/dialogs/inventory_dialogs.dart';
 import 'package:billkaro/app/modules/Inventory/dialogs/product_stock_dialogs.dart';
@@ -47,10 +48,12 @@ class _InventoryHubScreenState extends State<InventoryHubScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 5, vsync: this);
+    _tabController = TabController(length: 6, vsync: this);
     _tabController.addListener(() {
       if (!_tabController.indexIsChanging) {
         controller.selectedTab.value = _tabController.index;
+        // Recipes can be added from other screens; refresh when opened.
+        if (_tabController.index == 4) controller.loadRecipeData();
         if (mounted) setState(() {});
       }
     });
@@ -132,6 +135,7 @@ class _InventoryHubScreenState extends State<InventoryHubScreen>
                 Tab(text: loc.tab_stock_log),
                 Tab(text: loc.tab_suppliers),
                 Tab(text: loc.tab_recipes),
+                const Tab(text: 'Controls'),
               ],
             ),
           ),
@@ -153,6 +157,7 @@ class _InventoryHubScreenState extends State<InventoryHubScreen>
                   _stockLogTab(isWide, loc),
                   _suppliersTab(isWide, loc),
                   _recipesTab(isWide, loc),
+                  InventoryControlsTab(isWide: isWide),
                 ],
               ),
             ),

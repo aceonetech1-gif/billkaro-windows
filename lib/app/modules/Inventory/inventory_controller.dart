@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:billkaro/app/modules/Home/home_screen_controller.dart';
 import 'package:billkaro/app/modules/Inventory/services/inventory_stock_export_service.dart';
 import 'package:billkaro/app/services/Modals/addItem/item_response.dart';
+import 'package:billkaro/app/services/Modals/addItem/menu_item_variant.dart';
 import 'package:billkaro/app/services/Modals/Categories/categories_response.dart';
 import 'package:billkaro/app/services/Modals/inventory/inventory_models.dart';
 import 'package:billkaro/config/config.dart';
@@ -483,7 +484,9 @@ class InventoryController extends BaseController {
       if (dialogContext.mounted) {
         Navigator.of(dialogContext).pop(created);
       } else if (Get.isDialogOpen ?? false) {
-        Get.back(result: created);
+        // Pop the dialog route directly: Get.back() would close the success
+        // snackbar instead of the dialog when one is showing.
+        Get.key.currentState?.pop(created);
       }
 
       await loadRawMaterialCategories();
@@ -1169,8 +1172,27 @@ class InventoryController extends BaseController {
     await Future.wait([loadRawMaterials(), loadMenuItems(), loadRecipes()]);
   }
 
-  List<RecipeData> recipesForItem(String itemId) =>
+  /// Recipe lines for [itemId]. [variantId] null = the default recipe used
+  /// by every size that has no size-specific lines of its own.
+  List<RecipeData> recipesForItem(String itemId, {String? variantId}) => recipes
+      .where((r) => r.itemId == itemId && r.variantId == variantId)
+      .toList();
+
+  /// Every recipe line of [itemId], default and size-specific.
+  List<RecipeData> allRecipesForItem(String itemId) =>
       recipes.where((r) => r.itemId == itemId).toList();
+
+  /// Active sizes/variants of a menu item (empty when it has none).
+  List<MenuItemVariant> variantsForItem(String itemId) =>
+      (menuItems.firstWhereOrNull((i) => i.id == itemId)?.variants ?? const [])
+          .where((v) => v.isActive)
+          .toList();
+
+  /// Size ids of [itemId] that have their own recipe lines.
+  Set<String> variantIdsWithRecipe(String itemId) => {
+    for (final r in recipes)
+      if (r.itemId == itemId && r.variantId != null) r.variantId!,
+  };
 
   List<RecipeData> get filteredRecipes {
     var items = recipes.toList();
@@ -1321,6 +1343,7 @@ class InventoryController extends BaseController {
               'type': diff > 0 ? 'ADJUSTMENT_IN' : 'ADJUSTMENT_OUT',
               'quantity': diff.abs(),
               'notes': 'Stock updated from edit',
+              'reason': 'CORRECTION',
             }),
           );
           if (tx == null) {
@@ -1423,11 +1446,19 @@ class InventoryController extends BaseController {
     return 'VEN${(max + 1).toString().padLeft(4, '0')}';
   }
 
+  /// Backend requires a reason for wastage / manual adjustments.
+  static String? _defaultReasonFor(String type) => switch (type) {
+    'WASTAGE' => 'OTHER',
+    'ADJUSTMENT_IN' || 'ADJUSTMENT_OUT' => 'CORRECTION',
+    _ => null,
+  };
+
   Future<bool> adjustStock({
     required String rawMaterialId,
     required String type,
     required double quantity,
     String? notes,
+    String? reason,
   }) async {
     if (!StaffAccess.ensure(StaffAccess.canAdjustStock)) return false;
     final res = await callApi(
@@ -1438,6 +1469,7 @@ class InventoryController extends BaseController {
         'type': type,
         'quantity': quantity,
         'notes': notes,
+        'reason': reason ?? _defaultReasonFor(type),
       }),
     );
     if (res == null) return false;
@@ -1464,11 +1496,13 @@ class InventoryController extends BaseController {
   Future<bool> saveRecipesForItem({
     required String itemId,
     required List<RecipeLineInput> ingredients,
+    String? variantId,
   }) async {
     if (!StaffAccess.ensure(StaffAccess.canAdjustStock)) return false;
-    if (ingredients.isEmpty) return false;
+    // Empty list for a size = remove its override (falls back to default).
+    if (ingredients.isEmpty && variantId == null) return false;
 
-    final existing = recipesForItem(itemId);
+    final existing = recipesForItem(itemId, variantId: variantId);
     final existingById = {for (final r in existing) r.id: r};
     final existingByMaterial = {for (final r in existing) r.rawMaterialId: r};
 
@@ -1543,6 +1577,7 @@ class InventoryController extends BaseController {
           'userId': userId,
           'outletId': outletId,
           'itemId': itemId,
+          if (variantId != null) 'variantId': variantId,
           'rawMaterialId': ing.rawMaterialId,
           'quantity': ing.quantity,
           'unit': ing.unit,
@@ -1570,7 +1605,7 @@ class InventoryController extends BaseController {
   /// Deletes all recipe ingredient lines for a menu item.
   Future<bool> deleteRecipesForItem(String itemId) async {
     if (!StaffAccess.ensure(StaffAccess.canAdjustStock)) return false;
-    final lines = recipesForItem(itemId);
+    final lines = allRecipesForItem(itemId);
     if (lines.isEmpty) return true;
 
     var allOk = true;

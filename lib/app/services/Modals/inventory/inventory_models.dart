@@ -264,6 +264,7 @@ class StockTransactionData {
   final double? stockAfter;
   final String? reference;
   final String? notes;
+  final String? reason;
   final String createdAt;
 
   StockTransactionData({
@@ -276,6 +277,7 @@ class StockTransactionData {
     this.stockAfter,
     this.reference,
     this.notes,
+    this.reason,
     required this.createdAt,
   });
 
@@ -290,6 +292,7 @@ class StockTransactionData {
       stockAfter: (json['stockAfter'] as num?)?.toDouble(),
       reference: json['reference']?.toString(),
       notes: json['notes']?.toString(),
+      reason: json['reason']?.toString(),
       createdAt: json['createdAt']?.toString() ?? '',
     );
   }
@@ -583,6 +586,9 @@ class PurchaseOrderLineData {
 class RecipeData {
   final String id;
   final String itemId;
+  /// Size/variant this line applies to; null = all sizes (default recipe).
+  final String? variantId;
+  final String? variantName;
   final String itemName;
   final String rawMaterialId;
   final String rawMaterialName;
@@ -595,6 +601,8 @@ class RecipeData {
   RecipeData({
     required this.id,
     required this.itemId,
+    this.variantId,
+    this.variantName,
     required this.itemName,
     required this.rawMaterialId,
     required this.rawMaterialName,
@@ -613,6 +621,10 @@ class RecipeData {
     return RecipeData(
       id: json['id']?.toString() ?? '',
       itemId: json['itemId']?.toString() ?? '',
+      variantId: (json['variantId']?.toString() ?? '').isEmpty
+          ? null
+          : json['variantId'].toString(),
+      variantName: json['variantName']?.toString(),
       itemName: json['itemName']?.toString() ?? '',
       rawMaterialId: json['rawMaterialId']?.toString() ?? '',
       rawMaterialName: json['rawMaterialName']?.toString() ?? '',

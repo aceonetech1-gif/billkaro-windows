@@ -175,6 +175,12 @@ extension _InventoryRecipesTab on _InventoryHubScreenState {
                       icon: const Icon(Icons.clear, size: 18),
                     ),
                   ],
+                  const SizedBox(width: 4),
+                  IconButton(
+                    tooltip: 'Refresh recipes',
+                    onPressed: controller.loadRecipeData,
+                    icon: const Icon(Icons.refresh, size: 20),
+                  ),
                   if (hasFilters) ...[
                     const SizedBox(width: 6),
                     TextButton.icon(
@@ -184,7 +190,9 @@ extension _InventoryRecipesTab on _InventoryHubScreenState {
                       },
                       icon: const Icon(Icons.filter_alt_off, size: 16),
                       label: const Text('Clear filters'),
-                      style: TextButton.styleFrom(foregroundColor: _inventoryAccent),
+                      style: TextButton.styleFrom(
+                        foregroundColor: _inventoryAccent,
+                      ),
                     ),
                   ],
                 ],
@@ -353,45 +361,54 @@ extension _InventoryRecipesTab on _InventoryHubScreenState {
                                 ],
                               )
                             : null,
-                        children: lines
-                            .map(
-                              (r) => ListTile(
-                                dense: true,
-                                title: Text(r.rawMaterialName),
-                                subtitle: Text(
-                                  '${r.quantity} ${r.displayUnit}',
-                                ),
-                                trailing: StaffAccess.canAdjustStock
-                                    ? IconButton(
-                                        tooltip: loc.delete,
-                                        visualDensity: VisualDensity.compact,
-                                        constraints: const BoxConstraints(
-                                          minWidth: 36,
-                                          minHeight: 36,
-                                        ),
-                                        padding: EdgeInsets.zero,
-                                        icon: Icon(
-                                          Icons.delete_outline,
-                                          size: 18,
-                                          color: Colors.red.shade300,
-                                        ),
-                                        onPressed: () {
-                                          if (!StaffAccess.ensure(
-                                            StaffAccess.canAdjustStock,
-                                          )) {
-                                            return;
-                                          }
-                                          _confirmDelete(
-                                            r.rawMaterialName,
-                                            () => controller.deleteRecipe(r.id),
-                                            loc,
-                                          );
-                                        },
-                                      )
-                                    : null,
-                              ),
-                            )
-                            .toList(),
+                        children:
+                            ([...lines]..sort(
+                                  (a, b) => (a.variantName ?? '').compareTo(
+                                    b.variantName ?? '',
+                                  ),
+                                ))
+                                .map(
+                                  (r) => ListTile(
+                                    dense: true,
+                                    title: Text(r.rawMaterialName),
+                                    subtitle: Text(
+                                      '${r.quantity} ${r.displayUnit}'
+                                      '${r.variantName == null ? '' : '  ·  ${r.variantName}'}',
+                                    ),
+                                    trailing: StaffAccess.canAdjustStock
+                                        ? IconButton(
+                                            tooltip: loc.delete,
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            constraints: const BoxConstraints(
+                                              minWidth: 36,
+                                              minHeight: 36,
+                                            ),
+                                            padding: EdgeInsets.zero,
+                                            icon: Icon(
+                                              Icons.delete_outline,
+                                              size: 18,
+                                              color: Colors.red.shade300,
+                                            ),
+                                            onPressed: () {
+                                              if (!StaffAccess.ensure(
+                                                StaffAccess.canAdjustStock,
+                                              )) {
+                                                return;
+                                              }
+                                              _confirmDelete(
+                                                r.rawMaterialName,
+                                                () => controller.deleteRecipe(
+                                                  r.id,
+                                                ),
+                                                loc,
+                                              );
+                                            },
+                                          )
+                                        : null,
+                                  ),
+                                )
+                                .toList(),
                       ),
                     ),
                   );

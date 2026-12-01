@@ -26,6 +26,7 @@ Future<void> _applyPhysicalCount(
   final ok = await c.adjustStock(
     rawMaterialId: material.id,
     type: diff > 0 ? 'ADJUSTMENT_IN' : 'ADJUSTMENT_OUT',
+    reason: StockReason.stockCount.code,
     quantity: diff.abs(),
     notes:
         'Physical count: ${live.currentStock} → $counted ${material.unit}'
@@ -46,6 +47,7 @@ Future<void> showStockAdjustDialog(
   final notesCtrl = TextEditingController();
   var type = 'ADJUSTMENT_IN';
   var submitting = false;
+  String? reason;
 
   await Get.dialog(
     AlertDialog(
@@ -89,6 +91,22 @@ Future<void> showStockAdjustDialog(
                 ),
               ],
               onChanged: (v) => type = v ?? 'ADJUSTMENT_IN',
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Reason',
+                helperText: 'Required for stock in / out and wastage',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (final r in StockReason.all.where(
+                  (r) => r.code != 'STOCK_COUNT' && r.code != 'TRANSFER',
+                ))
+                  DropdownMenuItem(value: r.code, child: Text(r.label)),
+              ],
+              onChanged: (v) => reason = v,
             ),
             const SizedBox(height: 12),
             TextField(
@@ -144,12 +162,19 @@ Future<void> showStockAdjustDialog(
               );
               return;
             }
+            if (reason == null &&
+                const ['ADJUSTMENT_IN', 'ADJUSTMENT_OUT', 'WASTAGE']
+                    .contains(type)) {
+              showError(description: 'Select a reason for this change');
+              return;
+            }
             submitting = true;
             final ok = await c.adjustStock(
               rawMaterialId: material.id,
               type: type,
               quantity: qty,
               notes: notesCtrl.text.trim(),
+              reason: reason,
             );
             submitting = false;
             if (!ok) return;
