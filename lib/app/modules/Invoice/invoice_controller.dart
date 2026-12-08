@@ -458,6 +458,14 @@ class InvoicePreviewController extends BaseController {
     customerName.value = invoice.customerName ?? '';
     customerPhone.value = invoice.phoneNumber ?? '';
     paymentMode.value = invoice.paymentReceivedIn ?? '';
+    // Old/closed orders: show the original order date & time, not "now".
+    final createdAt = map?['createdAt']?.toString();
+    if (createdAt != null && createdAt.isNotEmpty) {
+      final d = formatDate(createdAt);
+      final t = formatTime(createdAt);
+      if (d.isNotEmpty) date.value = d;
+      if (t.isNotEmpty) time.value = t;
+    }
     _scheduleAutoWhatsApp(map);
     tableNumber.value = (invoice.tableNumber ?? '').trim();
     _generateQRCode();

@@ -970,6 +970,7 @@ class _OrderCard extends StatelessWidget {
               .toList(),
         ),
         'orderFrom': order.orderFrom,
+        'createdAt': order.createdAt,
       },
     );
   }

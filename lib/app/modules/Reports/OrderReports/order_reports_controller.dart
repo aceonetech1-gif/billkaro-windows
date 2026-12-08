@@ -1063,7 +1063,7 @@ class OrderReportsController extends BaseController {
               ...ordersToExport.map((order) {
                 final orderDate = _parseOrderDate(order.createdAt);
                 final dateStr = orderDate != null
-                    ? formatDate(orderDate.toString())
+                    ? formatDateTimeForDisplay(orderDate, 'dd MMM yyyy, hh:mm a')
                     : '-';
 
                 return pw.Padding(
@@ -1372,7 +1372,17 @@ class OrderReportsController extends BaseController {
         sheet.getRangeByIndex(row, 1).setText(order.id ?? "-");
 
         // Date
-        final date = DateTime.tryParse(order.createdAt!);
+        final parsed = DateTime.tryParse(order.createdAt);
+        // Convert UTC order time to IST wall clock (Excel has no timezone).
+        final date = parsed == null
+            ? null
+            : (parsed.isUtc
+                  ? () {
+                      final ist = parsed.add(const Duration(hours: 5, minutes: 30));
+                      return DateTime(ist.year, ist.month, ist.day, ist.hour,
+                          ist.minute, ist.second);
+                    }()
+                  : parsed);
         if (date != null) {
           sheet.getRangeByIndex(row, 2).setDateTime(date);
           sheet.getRangeByIndex(row, 2).numberFormat = 'dd/MM/yyyy hh:mm AM/PM';
