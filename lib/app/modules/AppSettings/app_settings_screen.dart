@@ -1,4 +1,5 @@
 import 'package:billkaro/app/modules/AppSettings/app_settings_controller.dart';
+import 'package:billkaro/app/modules/PaymentTerminals/payment_terminals_dialog.dart';
 import 'package:billkaro/app/modules/Home/home_screen_controller.dart';
 import 'package:billkaro/app/modules/HomeMain/home_main_routes.dart';
 import 'package:billkaro/app/modules/Language/language_dialog.dart';
@@ -544,6 +545,13 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     return _buildSection(
       loc.settings_section_hardware,
       _withDividers([
+        _buildTile(
+          icon: Icons.credit_card_rounded,
+          title: 'Card machines',
+          subtitle: 'Pine Labs, Paytm EDC, PhonePe POS and others',
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => showPaymentTerminalsDialog(context),
+        ),
         Column(
           mainAxisSize: MainAxisSize.min,
           children: [

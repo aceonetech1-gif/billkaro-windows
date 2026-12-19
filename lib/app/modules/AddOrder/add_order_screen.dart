@@ -1,4 +1,5 @@
 import 'package:billkaro/app/Widgets/app_dropdowns.dart';
+import 'package:billkaro/app/modules/PaymentTerminals/terminal_charge_button.dart';
 import 'package:billkaro/app/Widgets/horizontal_scroll_with_arrows.dart';
 import 'package:billkaro/app/modules/AddOrder/add_order_controller.dart';
 import 'package:dropdown_button2/dropdown_button2.dart';
@@ -2552,6 +2553,12 @@ class _PaymentSection extends StatelessWidget {
                 controller.paymentReceivedIn.value,
               ),
               onSelected: controller.setPaymentMethod,
+            ),
+            TerminalChargeButton(
+              amount: () => controller.totalAmount.value,
+              paidInfo: controller.orderDetails['terminalPayment'] as Map?,
+              orderRef: () => controller.orders?.id,
+              onPaid: controller.applyTerminalPayment,
             ),
           ] else
             Column(

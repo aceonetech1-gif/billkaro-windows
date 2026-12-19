@@ -1,4 +1,5 @@
 import 'package:billkaro/app/services/common_function.dart';
+import 'package:billkaro/app/modules/PaymentTerminals/payment_terminal_service.dart';
 import 'package:billkaro/app/Database/app_database.dart' as dbs;
 import 'package:billkaro/app/modules/AddOrder/confirm_order_dialog.dart';
 import 'package:billkaro/app/modules/AddOrder/quick_addItem_bottomsheet.dart';
@@ -310,6 +311,17 @@ class AddOrderController extends BaseController {
       orderDetails['paymentReceivedIn'] = paymentReceivedIn.value;
     }
   }
+
+  /// Card machine approved the bill: set the method and keep the slip details
+  /// (approval code, RRN, last 4) with the order details.
+  void applyTerminalPayment(TerminalPayment payment) {
+    useSplitPayment.value = false;
+    splitPayments.clear();
+    orderDetails['terminalPayment'] = payment.toOrderJson();
+    setPaymentMethod(payment.billPaymentMethod);
+  }
+
+  bool get hasTerminalPayment => orderDetails['terminalPayment'] != null;
 
   void setPaymentMethod(String method) {
     paymentReceivedIn.value = _normalizePaymentMethod(method);
